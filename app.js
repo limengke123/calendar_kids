@@ -75,10 +75,11 @@
   var state = loadState();
   var now = startOfDay(new Date());
   var view = { year: now.getFullYear(), month: now.getMonth() };
-  /* Rolling view: 30 consecutive days starting at rollingStart (default: today).
+  /* Rolling view: at least 30 days starting at rollingStart (default: today),
+     extended to the end of the final week so the grid has no empty cells.
      This is the default view so events a few days into next month (e.g. Dec 1
      when today is Nov 29) stay visible on screen and on the printed page. */
-  var ROLLING_DAYS = 30;
+  var ROLLING_MIN_DAYS = 30;
   var viewMode = state.settings.viewMode === 'month' ? 'month' : 'rolling';
   var rollingStart = startOfDay(new Date());
   var lastToday = now;
@@ -289,19 +290,28 @@
     return cells;
   }
 
+  /* Rolling window: at least 30 days from start, extended to the Sunday of
+     the week containing start + 29 days, so the grid always ends on a full
+     week (30-36 days in total) with no empty cells in the last row. */
   function rollingEnd(start) {
-    return addDays(start, ROLLING_DAYS - 1);
+    var minEnd = addDays(start, ROLLING_MIN_DAYS - 1);
+    var offset = (minEnd.getDay() + 6) % 7;
+    return addDays(minEnd, 6 - offset);
   }
 
-  /* Rolling grid: 30 consecutive days from start, laid out Mon-first like the
+  function rollingDays(start) {
+    return dayDiff(start, rollingEnd(start)) + 1;
+  }
+
+  /* Rolling grid: at least 30 days from start, laid out Mon-first like the
      month view. The first week is padded with the days before start (shown as
      grey out-of-range cells) so weekdays stay in the right columns; the grid
-     ends exactly on start + 29 days, so no day after the window is shown. */
+     ends on the Sunday of the week containing start + 29 days. */
   function rollingGrid(start) {
     var offset = (start.getDay() + 6) % 7;
     var end = rollingEnd(start);
     var cells = [];
-    for (var index = 0; index < offset + ROLLING_DAYS; index += 1) {
+    for (var index = 0; index < offset + rollingDays(start); index += 1) {
       var date = addDays(start, index - offset);
       var inView = date >= start && date <= end;
       cells.push({
@@ -351,7 +361,7 @@
 
   /* Next personal / holiday event from today onwards, regardless of the
      visible window. Used as a fallback for the hero countdown when the
-     30-day window itself has no event yet. */
+     rolling window itself has no event yet. */
   function getNextOverall(today) {
     var from = dateKey(today);
     var personal = state.events
@@ -533,7 +543,7 @@
     var rangeHolidays = getHolidaysInRange(start, end);
     var rangeItems = rangeEvents.concat(rangeHolidays).sort(compareItems);
     /* Sidebar shows only what is still ahead: from today if the window
-       starts in the past, otherwise everything in the window. */
+       starts in the past, otherwise everything in the window (30-36 days). */
     var upcomingItems = rangeItems.filter(function (item) {
       return start > today || item.date >= dateKey(today);
     });
@@ -589,27 +599,27 @@
     }
     els.heroAdd.classList.remove('hidden');
     if (rangeEvents.length || rangeHolidays.length) {
-      els.heroTitle.textContent = '未来 30 天的期待都实现啦';
+      els.heroTitle.textContent = '这段时间的期待都实现啦';
       els.heroSub.textContent = '再写一个新的期待，或者往后翻一周看看。';
       els.heroAdd.textContent = '＋ 再写一个期待';
     } else {
-      els.heroTitle.textContent = '未来 30 天还没有期待';
+      els.heroTitle.textContent = '这段时间还没有期待';
       els.heroSub.textContent = '点「添加期待」，把下一件好事放进来。';
       els.heroAdd.textContent = '＋ 写下第一个期待';
     }
   }
 
   function renderSidebarRolling(rangeItems, upcoming, heroNextId, today) {
-    els.upcomingTitle.textContent = '未来 30 天的期待';
+    els.upcomingTitle.textContent = '未来一个月的期待';
     els.upcomingCount.textContent = upcoming.length + ' 个';
     if (!upcoming.length) {
       els.upcomingList.innerHTML = '';
       els.upcomingEmpty.classList.remove('hidden');
       if (rangeItems.length) {
-        els.emptyText.textContent = '未来 30 天的期待都实现啦';
+        els.emptyText.textContent = '这段时间的期待都实现啦';
         els.emptyAdd.textContent = '再写一个期待 →';
       } else {
-        els.emptyText.textContent = '未来 30 天还没有期待';
+        els.emptyText.textContent = '这段时间还没有期待';
         els.emptyAdd.textContent = '写下第一件好事 →';
       }
       return;
@@ -649,7 +659,7 @@
 
   function heroSubText(monthEvents, monthHolidays, rolling) {
     var parts = [];
-    var scope = rolling ? '未来 30 天有 ' : '本月有 ';
+    var scope = rolling ? '未来一个月有 ' : '本月有 ';
     if (monthEvents.length) parts.push(scope + '<b>' + monthEvents.length + '</b> 个小小期待');
     if (monthHolidays.length) {
       parts.push((parts.length ? '还有 ' : scope) + '<b>' + monthHolidays.length + '</b> 个节日');
@@ -856,7 +866,7 @@
   function updateDocumentTitle() {
     if (viewMode === 'rolling') {
       var end = rollingEnd(rollingStart);
-      document.title = state.childName + '的期待日历 · 未来30天 '
+      document.title = state.childName + '的期待日历 · 未来一个月 '
         + (rollingStart.getMonth() + 1) + '月' + rollingStart.getDate() + '日-'
         + (end.getMonth() + 1) + '月' + end.getDate() + '日';
       return;
