@@ -205,6 +205,42 @@ svg { display: block; }
 
 .month-label strong { font-size: 19px; }
 
+.view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 rgba(231, 210, 181, 0.6);
+}
+
+.view-toggle button {
+  border: 0;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: transparent;
+  color: #8A6A4B;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.view-toggle button:hover { background: #FFF4E2; }
+
+.view-toggle button[aria-pressed="true"] {
+  background: #FFE9C6;
+  color: #5A4636;
+  box-shadow: inset 0 0 0 1px #F0D9B5;
+}
+
+/* Rolling view can have 6 rows (offset + 30 days); keep cells a little
+   shorter on screen and in print so one page still fits. */
+.days.six-rows .day { min-height: 86px; }
+
 .top-actions {
   display: flex;
   align-items: center;
@@ -1276,6 +1312,8 @@ dialog[open] { animation: dialog-in 0.18s ease-out; }
   .mascot svg { width: 38px; height: 38px; }
 
   .month-switch { order: 3; width: 100%; justify-content: space-between; }
+  .view-toggle { order: 3; width: 100%; justify-content: center; }
+  .view-toggle button { flex: 1; }
 
   .top-actions { order: 4; width: 100%; }
   .top-actions .btn { flex: 1; }
@@ -1362,6 +1400,7 @@ dialog[open] { animation: dialog-in 0.18s ease-out; }
   }
 
   .top-actions,
+  .view-toggle,
   .month-switch button,
   .today-jump,
   .tip-card,
@@ -1446,6 +1485,7 @@ dialog[open] { animation: dialog-in 0.18s ease-out; }
     border-width: 1px;
     border-radius: 7px;
   }
+  .days.six-rows .day { min-height: 72px; }
   .day:hover { transform: none; box-shadow: none; }
   .day-num { width: 30px; height: 30px; font-size: 17px; }
   .today-label {
