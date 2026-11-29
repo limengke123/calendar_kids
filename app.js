@@ -21,6 +21,8 @@
     prevMonth: document.getElementById('prev-month'),
     nextMonth: document.getElementById('next-month'),
     todayJump: document.getElementById('today-jump'),
+    viewRollingBtn: document.getElementById('view-rolling-btn'),
+    viewMonthBtn: document.getElementById('view-month-btn'),
 
     settingsBtn: document.getElementById('settings-btn'),
     imageBtn: document.getElementById('image-btn'),
@@ -73,6 +75,12 @@
   var state = loadState();
   var now = startOfDay(new Date());
   var view = { year: now.getFullYear(), month: now.getMonth() };
+  /* Rolling view: 30 consecutive days starting at rollingStart (default: today).
+     This is the default view so events a few days into next month (e.g. Dec 1
+     when today is Nov 29) stay visible on screen and on the printed page. */
+  var ROLLING_DAYS = 30;
+  var viewMode = state.settings.viewMode === 'month' ? 'month' : 'rolling';
+  var rollingStart = startOfDay(new Date());
   var lastToday = now;
   var editingId = null;
   var selectedEmoji = EMOJIS[0];
@@ -123,7 +131,7 @@
     return {
       version: 1,
       childName: DEFAULT_NAME,
-      settings: { weekStart: 1, theme: 'cream', showHolidays: true, hiddenHolidays: [] },
+      settings: { weekStart: 1, theme: 'cream', showHolidays: true, hiddenHolidays: [], viewMode: 'rolling' },
       events: []
     };
   }
@@ -158,6 +166,7 @@
     }
 
     var settings = Object.assign({}, base.settings, raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
+    if (settings.viewMode !== 'month' && settings.viewMode !== 'rolling') settings.viewMode = 'rolling';
     if (typeof settings.showHolidays !== 'boolean') settings.showHolidays = true;
     if (!Array.isArray(settings.hiddenHolidays)) {
       settings.hiddenHolidays = [];
@@ -269,13 +278,100 @@
     var cells = [];
     for (var index = 0; index < 42; index += 1) {
       var date = new Date(year, month, 1 - offset + index);
+      var inMonth = date.getFullYear() === year && date.getMonth() === month;
       cells.push({
         date: date,
         key: dateKey(date),
-        inMonth: date.getFullYear() === year && date.getMonth() === month
+        inMonth: inMonth,
+        inView: inMonth
       });
     }
     return cells;
+  }
+
+  function rollingEnd(start) {
+    return addDays(start, ROLLING_DAYS - 1);
+  }
+
+  /* Rolling grid: 30 consecutive days from start, laid out Mon-first like the
+     month view. The first week is padded with the days before start (shown as
+     grey out-of-range cells) so weekdays stay in the right columns; the grid
+     ends exactly on start + 29 days, so no day after the window is shown. */
+  function rollingGrid(start) {
+    var offset = (start.getDay() + 6) % 7;
+    var end = rollingEnd(start);
+    var cells = [];
+    for (var index = 0; index < offset + ROLLING_DAYS; index += 1) {
+      var date = addDays(start, index - offset);
+      var inView = date >= start && date <= end;
+      cells.push({
+        date: date,
+        key: dateKey(date),
+        inMonth: inView,
+        inView: inView
+      });
+    }
+    return cells;
+  }
+
+  function formatRangeLabel(start, end) {
+    var startPart = (start.getMonth() + 1) + '月' + start.getDate() + '日';
+    var endPart = (end.getMonth() + 1) + '月' + end.getDate() + '日';
+    if (start.getFullYear() === end.getFullYear()) {
+      return '<strong>' + start.getFullYear() + '</strong> 年 <strong>' + startPart + '</strong> — <strong>' + endPart + '</strong>';
+    }
+    return '<strong>' + start.getFullYear() + '</strong> 年 <strong>' + startPart + '</strong> — <strong>' + end.getFullYear() + '</strong> 年 <strong>' + endPart + '</strong>';
+  }
+
+  function getEventsInRange(start, end) {
+    var from = dateKey(start);
+    var to = dateKey(end);
+    return state.events
+      .filter(function (event) { return event.date >= from && event.date <= to; })
+      .sort(compareEvents);
+  }
+
+  function getHolidaysInRange(start, end) {
+    if (state.settings.showHolidays === false) return [];
+    var hidden = state.settings.hiddenHolidays || [];
+    var from = dateKey(start);
+    var to = dateKey(end);
+    var list = [];
+    for (var year = start.getFullYear(); year <= end.getFullYear(); year += 1) {
+      getHolidaysForYear(year).forEach(function (holiday) {
+        if (holiday.date >= from && holiday.date <= to && hidden.indexOf(holiday.key) === -1) {
+          list.push(holiday);
+        }
+      });
+    }
+    return list.sort(function (a, b) {
+      return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'en');
+    });
+  }
+
+  /* Next personal / holiday event from today onwards, regardless of the
+     visible window. Used as a fallback for the hero countdown when the
+     30-day window itself has no event yet. */
+  function getNextOverall(today) {
+    var from = dateKey(today);
+    var personal = state.events
+      .filter(function (event) { return event.date >= from; })
+      .sort(compareEvents)[0] || null;
+    var holiday = null;
+    if (state.settings.showHolidays !== false) {
+      var hidden = state.settings.hiddenHolidays || [];
+      var candidates = [];
+      for (var year = today.getFullYear(); year <= today.getFullYear() + 1; year += 1) {
+        getHolidaysForYear(year).forEach(function (item) {
+          if (item.date >= from && hidden.indexOf(item.key) === -1) candidates.push(item);
+        });
+      }
+      candidates.sort(function (a, b) {
+        return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'en');
+      });
+      holiday = candidates[0] || null;
+    }
+    return { personal: personal, holiday: holiday };
   }
 
   function compareEvents(a, b) {
@@ -388,6 +484,9 @@
   }
 
   function defaultDateForView(today) {
+    if (viewMode === 'rolling') {
+      return dateKey(rollingStart >= today ? rollingStart : today);
+    }
     if (isCurrentMonth(view.year, view.month, today)) return dateKey(today);
     if (view.year > today.getFullYear()
       || (view.year === today.getFullYear() && view.month > today.getMonth())) {
@@ -400,6 +499,11 @@
 
   function render() {
     var today = startOfDay(new Date());
+    syncViewToggle();
+    if (viewMode === 'rolling') {
+      renderRolling(today);
+      return;
+    }
     var year = view.year;
     var month = view.month;
     var current = isCurrentMonth(year, month, today);
@@ -417,9 +521,124 @@
     renderHeader(year, month, current);
     renderHero(monthEvents, monthHolidays, nextPersonal, nextHoliday, today, current, past);
     renderWeekdays();
-    renderCalendar(year, month, monthItems, today, current);
+    renderCalendar(monthGrid(year, month), monthItems, today);
     renderSidebar(monthItems, upcomingItems, heroNext ? heroNext.id : null, today, past);
     updateDocumentTitle();
+  }
+
+  function renderRolling(today) {
+    var start = rollingStart;
+    var end = rollingEnd(start);
+    var rangeEvents = getEventsInRange(start, end);
+    var rangeHolidays = getHolidaysInRange(start, end);
+    var rangeItems = rangeEvents.concat(rangeHolidays).sort(compareItems);
+    /* Sidebar shows only what is still ahead: from today if the window
+       starts in the past, otherwise everything in the window. */
+    var upcomingItems = rangeItems.filter(function (item) {
+      return start > today || item.date >= dateKey(today);
+    });
+    var upcomingEvents = upcomingItems.filter(function (item) { return !item.isHoliday; });
+    var upcomingHolidays = upcomingItems.filter(function (item) { return item.isHoliday; });
+    var nextPersonal = upcomingEvents[0] || null;
+    var nextHoliday = upcomingHolidays[0] || null;
+    if (!nextPersonal && !nextHoliday) {
+      var overall = getNextOverall(today);
+      nextPersonal = overall.personal;
+      nextHoliday = overall.holiday;
+    }
+    var heroNext = nextPersonal || nextHoliday;
+    var atToday = sameDate(start, today);
+
+    els.childEyebrow.textContent = state.childName + '的';
+    els.monthLabel.innerHTML = formatRangeLabel(start, end);
+    els.todayJump.classList.toggle('hidden', atToday);
+    els.prevMonth.setAttribute('aria-label', '往前一周');
+    els.nextMonth.setAttribute('aria-label', '往后一周');
+    if (atToday) {
+      els.todayPill.innerHTML = '<span class="dot"></span> 今天 · '
+        + (today.getMonth() + 1) + '月' + today.getDate() + '日 ' + formatWeekday(today);
+    } else {
+      els.todayPill.innerHTML = '<span class="dot"></span> 正在看 · '
+        + (start.getMonth() + 1) + '月' + start.getDate() + '日 — '
+        + (end.getMonth() + 1) + '月' + end.getDate() + '日';
+    }
+
+    renderHeroRolling(rangeEvents, rangeHolidays, nextPersonal, nextHoliday, today, upcomingItems.length);
+    renderWeekdays();
+    renderCalendar(rollingGrid(start), rangeItems, today);
+    renderSidebarRolling(rangeItems, upcomingItems, heroNext ? heroNext.id : null, today);
+    updateDocumentTitle();
+  }
+
+  function renderHeroRolling(rangeEvents, rangeHolidays, nextPersonal, nextHoliday, today, upcomingCount) {
+    var next = nextPersonal || nextHoliday;
+    if (next) {
+      var nextDate = parseDateKey(next.date);
+      var diff = nextDate ? dayDiff(today, nextDate) : 0;
+      var label = '<em>' + escapeHtml(next.emoji) + ' ' + escapeHtml(next.title) + '</em>';
+      if (diff === 0) {
+        els.heroTitle.innerHTML = '今天就是 ' + label + ' 的日子！';
+      } else if (diff === 1) {
+        els.heroTitle.innerHTML = '明天就是 ' + label + ' 啦！';
+      } else {
+        els.heroTitle.innerHTML = '距离 ' + label + ' <span class="countdown-phrase">还有 <strong>' + diff + '</strong> 天</span>';
+      }
+      els.heroSub.innerHTML = heroSubText(rangeEvents, rangeHolidays, true);
+      els.heroAdd.classList.add('hidden');
+      return;
+    }
+    els.heroAdd.classList.remove('hidden');
+    if (rangeEvents.length || rangeHolidays.length) {
+      els.heroTitle.textContent = '未来 30 天的期待都实现啦';
+      els.heroSub.textContent = '再写一个新的期待，或者往后翻一周看看。';
+      els.heroAdd.textContent = '＋ 再写一个期待';
+    } else {
+      els.heroTitle.textContent = '未来 30 天还没有期待';
+      els.heroSub.textContent = '点「添加期待」，把下一件好事放进来。';
+      els.heroAdd.textContent = '＋ 写下第一个期待';
+    }
+  }
+
+  function renderSidebarRolling(rangeItems, upcoming, heroNextId, today) {
+    els.upcomingTitle.textContent = '未来 30 天的期待';
+    els.upcomingCount.textContent = upcoming.length + ' 个';
+    if (!upcoming.length) {
+      els.upcomingList.innerHTML = '';
+      els.upcomingEmpty.classList.remove('hidden');
+      if (rangeItems.length) {
+        els.emptyText.textContent = '未来 30 天的期待都实现啦';
+        els.emptyAdd.textContent = '再写一个期待 →';
+      } else {
+        els.emptyText.textContent = '未来 30 天还没有期待';
+        els.emptyAdd.textContent = '写下第一件好事 →';
+      }
+      return;
+    }
+    els.upcomingEmpty.classList.add('hidden');
+    renderSidebarList(upcoming, heroNextId, today, false);
+  }
+
+  function syncViewToggle() {
+    if (els.viewRollingBtn) {
+      els.viewRollingBtn.setAttribute('aria-pressed', String(viewMode === 'rolling'));
+    }
+    if (els.viewMonthBtn) {
+      els.viewMonthBtn.setAttribute('aria-pressed', String(viewMode === 'month'));
+    }
+    if (viewMode === 'month') {
+      els.prevMonth.setAttribute('aria-label', '上个月');
+      els.nextMonth.setAttribute('aria-label', '下个月');
+    }
+  }
+
+  function setViewMode(mode) {
+    if (mode !== 'month' && mode !== 'rolling') return;
+    if (viewMode === mode) return;
+    viewMode = mode;
+    state.settings.viewMode = mode;
+    if (mode === 'rolling') rollingStart = startOfDay(new Date());
+    saveState();
+    render();
   }
 
   function renderHeader(year, month, current) {
@@ -428,11 +647,12 @@
     els.todayJump.classList.toggle('hidden', current);
   }
 
-  function heroSubText(monthEvents, monthHolidays) {
+  function heroSubText(monthEvents, monthHolidays, rolling) {
     var parts = [];
-    if (monthEvents.length) parts.push('本月有 <b>' + monthEvents.length + '</b> 个小小期待');
+    var scope = rolling ? '未来 30 天有 ' : '本月有 ';
+    if (monthEvents.length) parts.push(scope + '<b>' + monthEvents.length + '</b> 个小小期待');
     if (monthHolidays.length) {
-      parts.push((parts.length ? '还有 ' : '本月有 ') + '<b>' + monthHolidays.length + '</b> 个节日');
+      parts.push((parts.length ? '还有 ' : scope) + '<b>' + monthHolidays.length + '</b> 个节日');
     }
     return parts.length ? parts.join('，') + '。' : '';
   }
@@ -495,24 +715,24 @@
     }).join('');
   }
 
-  function renderCalendar(year, month, monthItems, today, current) {
+  function renderCalendar(cells, monthItems, today) {
     var itemsByDate = {};
     monthItems.forEach(function (item) {
       if (!itemsByDate[item.date]) itemsByDate[item.date] = [];
       itemsByDate[item.date].push(item);
     });
 
-    var cells = monthGrid(year, month);
+    els.days.classList.toggle('six-rows', cells.length > 35);
     els.days.innerHTML = cells.map(function (cell) {
       var items = itemsByDate[cell.key] || [];
       var events = items.filter(function (item) { return !item.isHoliday; });
       var holidays = items.filter(function (item) { return item.isHoliday; });
       var hasEvents = events.length > 0;
       var hasHolidays = holidays.length > 0;
-      var isToday = current && cell.inMonth && sameDate(cell.date, today);
+      var isToday = cell.inView && sameDate(cell.date, today);
       var isWeekend = cell.date.getDay() === 0 || cell.date.getDay() === 6;
       var classes = ['day'];
-      if (!cell.inMonth) classes.push('out');
+      if (!cell.inView) classes.push('out');
       if (isWeekend) classes.push('weekend');
       if (isToday) classes.push('today');
       if (hasEvents) {
@@ -583,6 +803,10 @@
     }
 
     els.upcomingEmpty.classList.add('hidden');
+    renderSidebarList(list, heroNextId, today, past);
+  }
+
+  function renderSidebarList(list, heroNextId, today, past) {
     els.upcomingList.innerHTML = list.map(function (item) {
       var date = parseDateKey(item.date);
       if (!date) return '';
@@ -630,6 +854,13 @@
   }
 
   function updateDocumentTitle() {
+    if (viewMode === 'rolling') {
+      var end = rollingEnd(rollingStart);
+      document.title = state.childName + '的期待日历 · 未来30天 '
+        + (rollingStart.getMonth() + 1) + '月' + rollingStart.getDate() + '日-'
+        + (end.getMonth() + 1) + '月' + end.getDate() + '日';
+      return;
+    }
     document.title = state.childName + '的期待日历 · ' + view.year + '年' + (view.month + 1) + '月';
   }
 
@@ -639,6 +870,8 @@
     els.prevMonth.addEventListener('click', function () { changeMonth(-1); });
     els.nextMonth.addEventListener('click', function () { changeMonth(1); });
     els.todayJump.addEventListener('click', goToday);
+    if (els.viewRollingBtn) els.viewRollingBtn.addEventListener('click', function () { setViewMode('rolling'); });
+    if (els.viewMonthBtn) els.viewMonthBtn.addEventListener('click', function () { setViewMode('month'); });
 
     els.addBtn.addEventListener('click', function () {
       openAddDialog(defaultDateForView(startOfDay(new Date())));
@@ -721,13 +954,18 @@
       });
     });
 
-    window.addEventListener('beforeprint', function () {
-      document.title = state.childName + '的期待日历 · ' + view.year + '年' + (view.month + 1) + '月';
-    });
+    window.addEventListener('beforeprint', updateDocumentTitle);
     window.addEventListener('afterprint', updateDocumentTitle);
   }
 
   function changeMonth(delta) {
+    if (viewMode === 'rolling') {
+      /* In rolling view the arrows move one week at a time, so the user can
+         peek a little further ahead without jumping a whole month. */
+      rollingStart = addDays(rollingStart, delta * 7);
+      render();
+      return;
+    }
     var date = new Date(view.year, view.month + delta, 1);
     view = { year: date.getFullYear(), month: date.getMonth() };
     render();
@@ -735,6 +973,7 @@
 
   function goToday() {
     var today = startOfDay(new Date());
+    if (viewMode === 'rolling') rollingStart = today;
     view = { year: today.getFullYear(), month: today.getMonth() };
     render();
   }
@@ -929,7 +1168,15 @@
     editingId = null;
     var saved = saveState();
     closeDialog(els.eventDialog);
-    view = { year: date.getFullYear(), month: date.getMonth() };
+    if (viewMode === 'rolling') {
+      var today = startOfDay(new Date());
+      var end = rollingEnd(rollingStart);
+      if (date < rollingStart || date > end) {
+        rollingStart = date >= today ? startOfDay(date) : today;
+      }
+    } else {
+      view = { year: date.getFullYear(), month: date.getMonth() };
+    }
     render();
     if (saved) showToast(wasEditing ? '期待已更新 ✨' : '期待贴上日历啦 ✨');
   }
@@ -1075,7 +1322,7 @@
         },
         filter: function (node) {
           if (!(node instanceof Element)) return true;
-          return !node.matches('.top-actions, .month-switch button, .today-jump, .tip-card, footer, .toast, dialog, .hero-add, #empty-add');
+          return !node.matches('.top-actions, .month-switch button, .today-jump, .view-toggle, .tip-card, footer, .toast, dialog, .hero-add, #empty-add');
         }
       });
     }).then(function (blob) {
@@ -1083,7 +1330,12 @@
       var url = URL.createObjectURL(blob);
       var link = document.createElement('a');
       link.href = url;
-      link.download = 'kids-calendar-' + view.year + '-' + pad(view.month + 1) + '.png';
+      if (viewMode === 'rolling') {
+        var rollingFileEnd = rollingEnd(rollingStart);
+        link.download = 'kids-calendar-rolling-' + dateKey(rollingStart) + '-to-' + dateKey(rollingFileEnd) + '.png';
+      } else {
+        link.download = 'kids-calendar-' + view.year + '-' + pad(view.month + 1) + '.png';
+      }
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1109,7 +1361,9 @@
     var today = startOfDay(new Date());
     if (dateKey(today) === dateKey(lastToday)) return;
 
-    if (view.year === lastToday.getFullYear() && view.month === lastToday.getMonth()) {
+    if (viewMode === 'rolling') {
+      if (dateKey(rollingStart) === dateKey(lastToday)) rollingStart = today;
+    } else if (view.year === lastToday.getFullYear() && view.month === lastToday.getMonth()) {
       view = { year: today.getFullYear(), month: today.getMonth() };
     }
     lastToday = today;

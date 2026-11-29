@@ -8,7 +8,7 @@
   <meta name="description" content="给孩子的期待日历：把未来会发生的好事变成看得见的小贴纸，支持打印。">
   <title>宝贝的期待日历</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261101-9">
+  <link rel="stylesheet" href="styles.css?v=20261129-1">
 </head>
 <body>
   <div class="page">
@@ -45,6 +45,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         </button>
         <button type="button" class="today-jump" id="today-jump">今天</button>
+      </div>
+
+      <div class="view-toggle" role="group" aria-label="切换视图">
+        <button type="button" id="view-rolling-btn" aria-pressed="true">未来30天</button>
+        <button type="button" id="view-month-btn" aria-pressed="false">按月</button>
       </div>
 
       <div class="top-actions">
@@ -135,7 +140,7 @@
         <section class="side-card tip-card">
           <p class="tip-title">💡 小提示</p>
           <p>点日历上的日期就能添加期待。打印贴冰箱，每天划掉一格，等待就有进度啦。打印时选「另存为 PDF」，关掉页眉页脚更干净。</p>
-          <span class="tape">A4 横向 · 一页一个月</span>
+          <span class="tape">A4 横向 · 默认一页 30 天</span>
         </section>
       </aside>
     </div>
@@ -265,6 +270,6 @@
   </noscript>
 
   <script src="vendor/html-to-image.js?v=20261101-9" defer></script>
-  <script src="app.js?v=20261101-9" defer></script>
+  <script src="app.js?v=20261129-1" defer></script>
 </body>
 </html>
