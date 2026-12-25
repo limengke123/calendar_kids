@@ -596,16 +596,21 @@ svg { display: block; }
 
 .day-events {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
-  margin-top: auto;
+  margin-top: 6px;
   min-width: 0;
+  min-height: 0;
 }
 
 .event {
   display: flex;
-  align-items: flex-start;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
+  min-height: 0;
   width: 100%;
   min-width: 0;
   padding: 5px 5px;
@@ -613,7 +618,7 @@ svg { display: block; }
   border-radius: 8px;
   background: transparent;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.25;
   text-align: left;
@@ -627,20 +632,55 @@ svg { display: block; }
 .event:hover { filter: brightness(0.985); transform: translateY(-1px); }
 .event:active { transform: translateY(0); }
 
-.event .ev-emoji { flex: none; margin-top: 1px; font-size: 15px; line-height: 1; }
+.event .ev-emoji { flex: none; margin-top: 1px; font-size: 14px; line-height: 1; }
 .event .ev-text {
-  display: block;
+  display: -webkit-box;
   min-width: 0;
   white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
   overflow-wrap: anywhere;
   word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
+
+/* Holiday sharing a day with a personal event: small corner tag instead of
+   a second full-width chip, so busy cells stay readable. */
+.holiday-corner {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  max-width: calc(100% - 48px);
+  padding: 2px 5px;
+  border: 1.5px dashed #D9B47E;
+  border-radius: 999px;
+  background: #FFF6DE;
+  color: #8A5A32;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.day.today .holiday-corner { top: 34px; }
+
+/* Two or three events in one cell: shrink type so every chip still fits.
+   Full titles remain in the sidebar list. */
+.day.dense-2 .event { font-size: 10.5px; padding: 4px 5px; }
+.day.dense-2 .event .ev-emoji { font-size: 14px; }
+.day.dense-3 .event { font-size: 10.5px; padding: 3px 4px; line-height: 1.2; }
+.day.dense-3 .event .ev-emoji { font-size: 12px; }
+.day.dense-3 .event .ev-text { -webkit-line-clamp: 1; }
 
 .holiday-chip {
   display: flex;
-  align-items: flex-start;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
   width: 100%;
   min-width: 0;
@@ -1389,6 +1429,7 @@ dialog[open] { animation: dialog-in 0.18s ease-out; }
 
 @media print {
   body {
+    margin: 0;
     background: #fff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -1628,4 +1669,166 @@ dialog[open] { animation: dialog-in 0.18s ease-out; }
   .holiday-item.next .date-badge strong { color: #fff; }
   .holiday-item .up-body p { color: #3F2E21; }
   .holiday-badge { background: #F1D49A; color: #6B4A2F; }
+
+  /* Fill the whole landscape page: rows and sidebar items stretch instead
+     of leaving the bottom half blank, and type gets bigger for the wall. */
+  .page {
+    display: flex;
+    flex-direction: column;
+    height: 195mm;
+  }
+  .hero { padding: 8px 14px; }
+  .hero h2 { font-size: 21px; }
+  .content {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .calendar-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .days {
+    flex: 1;
+    grid-auto-rows: 1fr;
+  }
+  .day, .days.six-rows .day { min-height: 0; }
+  .day-num { width: 32px; height: 32px; font-size: 19px; }
+  .event { font-size: 13px; }
+  .event .ev-emoji { font-size: 16px; }
+  .day.dense-2 .event { font-size: 12px; }
+  .day.dense-3 .event { font-size: 11px; }
+  .holiday-corner {
+    border-color: #C9A160;
+    background: #FFF4D6;
+    color: #6B4A2F;
+    font-size: 10.5px;
+  }
+  .sidebar .side-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .upcoming { flex: 1; }
+  .upcoming li { display: flex; flex: 1 1 auto; }
+  .up-item { flex: 1; }
+  .up-body p { font-size: 13px; white-space: normal; }
+  .up-body small { font-size: 11px; white-space: normal; }
+
+  /* Let flex children actually shrink to the page instead of spilling
+     onto a second sheet when the sidebar list is long. */
+  .content > *, .sidebar, .calendar-card, .days { min-height: 0; }
+  .day { overflow: hidden; }
+  .upcoming { min-height: 0; gap: 3px; }
+  .upcoming li { flex: 1 1 0; min-height: 0; }
+  .up-item { min-height: 0; padding: 5px 6px; }
+  .date-badge { width: 36px; height: 40px; }
 }
+
+/* ---------- image export (A4 landscape, mirrors print) ---------- */
+
+body.exporting .page {
+  display: flex;
+  flex-direction: column;
+  width: 1684px;
+  height: 1191px;
+  margin: 0;
+  padding: 34px 40px;
+}
+
+body.exporting .top-actions,
+body.exporting .view-toggle,
+body.exporting .month-switch button,
+body.exporting .today-jump,
+body.exporting .tip-card,
+body.exporting footer,
+body.exporting .hero-add,
+body.exporting .day.is-empty::after { display: none !important; }
+
+body.exporting .topbar { flex-wrap: nowrap; }
+body.exporting .month-switch {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.exporting .month-label { padding: 0; font-size: 21px; }
+body.exporting .brand h1 { font-size: 38px; }
+body.exporting .eyebrow { font-size: 13px; }
+
+body.exporting .hero {
+  grid-template-columns: 1fr;
+  margin-top: 14px;
+  padding: 16px 22px;
+  border-radius: 20px;
+  box-shadow: none;
+}
+body.exporting .hero::before,
+body.exporting .hero-art { display: none; }
+body.exporting .hero h2 { margin: 6px 0 0; font-size: 32px; }
+body.exporting .hero p { display: none; }
+body.exporting .today-pill { font-size: 14px; }
+
+body.exporting .content {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+body.exporting .calendar-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  box-shadow: none;
+}
+body.exporting .calendar-card::before,
+body.exporting .calendar-card::after { display: none; }
+body.exporting .weekdays { gap: 5px; margin: 0 0 5px; }
+body.exporting .weekdays span { font-size: 16px; }
+body.exporting .days {
+  flex: 1;
+  grid-auto-rows: 1fr;
+  gap: 5px;
+}
+body.exporting .day,
+body.exporting .days.six-rows .day {
+  min-height: 0;
+  padding: 6px 7px;
+  border-radius: 12px;
+}
+body.exporting .day:hover { transform: none; box-shadow: none; }
+body.exporting .day-num { width: 38px; height: 38px; font-size: 23px; }
+body.exporting .today-label { font-size: 12px; top: 10px; right: 8px; }
+body.exporting .day.today .holiday-corner { top: 42px; }
+body.exporting .holiday-corner { font-size: 13px; top: 10px; right: 8px; }
+body.exporting .event { font-size: 16.5px; border-radius: 10px; padding: 6px 7px; }
+body.exporting .event .ev-emoji { font-size: 20px; }
+body.exporting .day.dense-2 .event { font-size: 15px; }
+body.exporting .day.dense-3 .event { font-size: 13.5px; }
+body.exporting .holiday-chip { font-size: 13.5px; padding: 5px 6px; }
+body.exporting .holiday-chip .ev-emoji { font-size: 17px; }
+
+body.exporting .sidebar .side-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 18px;
+  border-radius: 20px;
+  box-shadow: none;
+}
+body.exporting .side-head h3 { font-size: 20px; }
+body.exporting .count-pill { font-size: 13px; }
+body.exporting .upcoming { flex: 1; gap: 6px; max-height: none; overflow: visible; }
+body.exporting .upcoming li { display: flex; flex: 1 1 auto; }
+body.exporting .up-item { flex: 1; gap: 12px; padding: 8px 10px; border-radius: 14px; }
+body.exporting .up-item:hover { transform: none; }
+body.exporting .date-badge { width: 54px; height: 60px; border-radius: 12px; }
+body.exporting .date-badge span { font-size: 12px; }
+body.exporting .date-badge strong { font-size: 27px; }
+body.exporting .up-body p { font-size: 17px; white-space: normal; }
+body.exporting .up-body small { font-size: 13.5px; white-space: normal; }

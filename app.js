@@ -3,7 +3,7 @@
 
   var STORAGE_KEY = 'kids-calendar:v1';
   var DEFAULT_NAME = '宝贝';
-  var EMOJIS = ['🧺', '🦁', '🎂', '🎬', '🏃', '🎨', '🍦', '✨', '🎠', '🏖️', '🎁', '🌈', '⚽', '📚', '🎵', '🚀'];
+  var EMOJIS = ['🧺', '🦁', '🎂', '🎬', '🏃', '🎨', '🍦', '✨', '🎠', '🏖️', '🎁', '🌈', '⚽', '📚', '🎵', '🚀', '🏠', '👋', '🩺', '🎄', '🎉'];
   var COLORS = {
     mint: '薄荷绿',
     yellow: '阳光黄',
@@ -115,6 +115,20 @@
     { key: 'boxing-day', title: 'Boxing Day', emoji: '🎁', color: 'mint', dateHint: 'Dec 26', note: 'UK', date: function (year) { return new Date(year, 11, 26); } },
     { key: 'new-years-eve', title: "New Year's Eve", emoji: '🎊', color: 'lav', dateHint: 'Dec 31', date: function (year) { return new Date(year, 11, 31); } }
   ];
+
+  /* Short Chinese labels for the corner tag shown when a holiday shares a
+     day with a personal event; the sidebar keeps the full English name. */
+  var HOLIDAY_SHORT_CN = {
+    'new-year': '元旦', 'mlk-day': 'MLK 日', 'valentines': '情人节',
+    'presidents': '总统日', 'st-patricks': '圣帕特里克节', 'april-fools': '愚人节',
+    'good-friday': '受难日', 'easter': '复活节', 'earth-day': '地球日',
+    'may-day': '五一', 'mothers-day': '母亲节', 'memorial-day': '纪念日',
+    'fathers-day': '父亲节', 'independence': '独立日', 'labor-day': '劳动节',
+    'columbus-day': '哥伦布日', 'halloween': '万圣节', 'guy-fawkes': '篝火夜',
+    'veterans-day': '退伍军人节', 'thanksgiving': '感恩节',
+    'christmas-eve': '平安夜', 'christmas': '圣诞节', 'boxing-day': '节礼日',
+    'new-years-eve': '跨年夜'
+  };
 
   init();
 
@@ -437,6 +451,7 @@
       key: def.key,
       date: dateKey(date),
       title: def.title,
+      shortCn: HOLIDAY_SHORT_CN[def.key] || def.title,
       emoji: def.emoji,
       color: def.color || 'yellow',
       note: def.note || '',
@@ -611,7 +626,7 @@
 
   function renderSidebarRolling(rangeItems, upcoming, heroNextId, today) {
     els.upcomingTitle.textContent = '未来一个月的期待';
-    els.upcomingCount.textContent = upcoming.length + ' 个';
+    els.upcomingCount.textContent = mergeSameDayHolidays(upcoming).length + ' 个';
     if (!upcoming.length) {
       els.upcomingList.innerHTML = '';
       els.upcomingEmpty.classList.remove('hidden');
@@ -751,6 +766,9 @@
         classes.push('has-holiday');
       }
       if (!hasEvents && !hasHolidays) classes.push('is-empty');
+      if (events.length === 2) classes.push('dense-2');
+      if (events.length >= 3) classes.push('dense-3');
+      if (hasEvents && hasHolidays) classes.push('has-corner-holiday');
 
       var detailParts = [];
       if (hasEvents) detailParts.push(events.length + ' 个期待');
@@ -763,10 +781,13 @@
       return '<div class="' + classes.join(' ') + '"' + interactive + ' data-date="' + cell.key + '" aria-label="' + escapeAttr(label) + '">'
         + '<span class="day-num">' + cell.date.getDate() + '</span>'
         + (isToday ? '<span class="today-label">今天</span>' : '')
+        /* A holiday sharing the day with a personal event shrinks to a
+           corner tag so the cell never stacks two full-width chips. */
+        + (hasEvents && hasHolidays ? holidays.map(holidayCorner).join('') : '')
         + (hasEvents || hasHolidays
           ? '<div class="day-events">'
             + events.map(eventChip).join('')
-            + holidays.map(holidayChip).join('')
+            + (hasEvents ? '' : holidays.map(holidayChip).join(''))
             + '</div>'
           : '')
         + '</div>';
@@ -791,10 +812,41 @@
       + '</div>';
   }
 
+  function holidayCorner(holiday) {
+    return '<span class="holiday-corner" title="' + escapeAttr('西方节日：' + holiday.title) + '">'
+      + escapeHtml(holiday.emoji) + escapeHtml(holiday.shortCn || holiday.title)
+      + '</span>';
+  }
+
+  /* When a holiday falls on the same day as a personal event, fold it into
+     that event's sidebar line instead of listing it as its own item. */
+  function mergeSameDayHolidays(list) {
+    var personalDates = {};
+    list.forEach(function (item) {
+      if (!item.isHoliday && !personalDates[item.date]) personalDates[item.date] = item;
+    });
+    var merged = [];
+    var attached = {};
+    list.forEach(function (item) {
+      if (item.isHoliday && personalDates[item.date]) {
+        var host = personalDates[item.date];
+        if (!attached[host.id]) {
+          attached[host.id] = Object.assign({}, host, { sameDayHolidays: [] });
+        }
+        attached[host.id].sameDayHolidays.push(item.shortCn || item.title);
+        return;
+      }
+      merged.push(item);
+    });
+    return merged.map(function (item) {
+      return attached[item.id] || item;
+    });
+  }
+
   function renderSidebar(monthItems, upcoming, heroNextId, today, past) {
     var list = past ? monthItems : upcoming;
     els.upcomingTitle.textContent = past ? '这个月的期待' : '接下来的期待';
-    els.upcomingCount.textContent = list.length + ' 个';
+    els.upcomingCount.textContent = mergeSameDayHolidays(list).length + ' 个';
 
     if (!list.length) {
       els.upcomingList.innerHTML = '';
@@ -816,7 +868,8 @@
     renderSidebarList(list, heroNextId, today, past);
   }
 
-  function renderSidebarList(list, heroNextId, today, past) {
+  function renderSidebarList(rawList, heroNextId, today, past) {
+    var list = mergeSameDayHolidays(rawList);
     els.upcomingList.innerHTML = list.map(function (item) {
       var date = parseDateKey(item.date);
       if (!date) return '';
@@ -858,7 +911,10 @@
         + ' aria-label="' + escapeAttr(label) + '" title="' + escapeAttr(tooltip) + '">'
         + '<span class="date-badge" aria-hidden="true"><span>' + (date.getMonth() + 1) + '月</span><strong>' + pad(date.getDate()) + '</strong></span>'
         + '<span class="up-body"><p>' + escapeHtml(item.emoji) + ' ' + escapeHtml(item.title) + '</p>'
-        + '<small>' + formatWeekday(date) + ' · <span class="' + countdownClass + '">' + countdown + '</span></small></span>'
+        + '<small>' + formatWeekday(date) + ' · <span class="' + countdownClass + '">' + countdown + '</span>'
+        + (item.sameDayHolidays && item.sameDayHolidays.length
+            ? ' · ' + escapeHtml(item.sameDayHolidays.join('、')) : '')
+        + '</small></span>'
         + '</button></li>';
     }).join('');
   }
@@ -1317,15 +1373,29 @@
       ? document.fonts.ready
       : Promise.resolve();
 
+    /* Export in the same A4-landscape layout as print (see body.exporting
+       in styles.css) instead of the tall screen layout, so the image fills
+       one landscape page with no blank bottom half. */
+    document.body.classList.add('exporting');
+
     fontsReady.then(function () {
+      return new Promise(function (resolve) {
+        window.requestAnimationFrame(function () {
+          window.requestAnimationFrame(resolve);
+        });
+      });
+    }).then(function () {
       return window.htmlToImage.toBlob(page, {
         backgroundColor: '#FFF9EF',
         pixelRatio: 2,
+        width: 1684,
+        height: 1191,
         skipFonts: true,
         cacheBust: true,
         style: {
           margin: '0',
-          width: page.offsetWidth + 'px',
+          width: '1684px',
+          height: '1191px',
           backgroundColor: '#FFF9EF',
           backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(151, 116, 77, 0.12) 1px, transparent 0)',
           backgroundSize: '22px 22px'
@@ -1354,6 +1424,7 @@
     }).catch(function () {
       showToast('图片导出失败，可以改用打印 / PDF');
     }).finally(function () {
+      document.body.classList.remove('exporting');
       if (els.imageBtn) els.imageBtn.disabled = false;
     });
   }
